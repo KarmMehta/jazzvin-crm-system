@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* Scrollable data tables on mobile */
+.table-scroll {
+  -webkit-overflow-scrolling: touch;
+}

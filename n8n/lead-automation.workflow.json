@@ -1,0 +1,155 @@
+{
+  "name": "Lead Automation - Enrich + Outreach",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-automation",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook (lead created)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 220],
+      "notes": "POST {\"lead_id\": <id>} to this URL after a CSV import or from your CRM. URL is shown in the node panel after the workflow is activated."
+    },
+    {
+      "parameters": {
+        "url": "={{$env.CRM_API_BASE_URL}}/leads/{{$json[\"lead_id\"]}}/enrich/",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Token", "value": "={{$env.N8N_WEBHOOK_TOKEN}}" }
+          ]
+        },
+        "options": { "timeout": 60000 }
+      },
+      "id": "2",
+      "name": "Trigger CRM enrichment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [520, 220],
+      "notes": "Calls Django POST /api/leads/{id}/enrich/ — Clodura is invoked server-side."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"enrichment_status\"]}}",
+              "operation": "equals",
+              "value2": "enriched"
+            }
+          ]
+        }
+      },
+      "id": "3",
+      "name": "Enriched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [780, 220]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.CRM_API_BASE_URL}}/leads/{{$json[\"id\"]}}/outreach/",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Token", "value": "={{$env.N8N_WEBHOOK_TOKEN}}" }
+          ]
+        },
+        "options": { "timeout": 60000 }
+      },
+      "id": "4",
+      "name": "Send Outreach (WhatsApp + Email)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1040, 160],
+      "notes": "Calls Django POST /api/leads/{id}/outreach/ which sends WhatsApp via MSG91 and Email via SMTP, persists statuses, and writes ActivityLog entries."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "hours", "hoursInterval": 1 }
+          ]
+        }
+      },
+      "id": "5",
+      "name": "Hourly retry trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 480],
+      "notes": "Picks up any leads whose enrichment or outreach has been stuck in pending/failed."
+    },
+    {
+      "parameters": {
+        "url": "={{$env.CRM_API_BASE_URL}}/leads/enrich-pending/",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Token", "value": "={{$env.N8N_WEBHOOK_TOKEN}}" }
+          ]
+        },
+        "options": { "timeout": 300000 }
+      },
+      "id": "6",
+      "name": "Enrich all pending",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [520, 480],
+      "notes": "Bulk re-enriches pending + failed leads."
+    },
+    {
+      "parameters": {
+        "url": "={{$env.CRM_API_BASE_URL}}/leads/outreach-pending/",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Token", "value": "={{$env.N8N_WEBHOOK_TOKEN}}" }
+          ]
+        },
+        "options": { "timeout": 300000 }
+      },
+      "id": "7",
+      "name": "Outreach to enriched",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [800, 480],
+      "notes": "Bulk sends WhatsApp + Email to every enriched lead with pending or failed outreach (retryable)."
+    }
+  ],
+  "connections": {
+    "Webhook (lead created)": {
+      "main": [[{ "node": "Trigger CRM enrichment", "type": "main", "index": 0 }]]
+    },
+    "Trigger CRM enrichment": {
+      "main": [[{ "node": "Enriched?", "type": "main", "index": 0 }]]
+    },
+    "Enriched?": {
+      "main": [
+        [
+          { "node": "Send Outreach (WhatsApp + Email)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Hourly retry trigger": {
+      "main": [[{ "node": "Enrich all pending", "type": "main", "index": 0 }]]
+    },
+    "Enrich all pending": {
+      "main": [[{ "node": "Outreach to enriched", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "2",
+  "id": "lead-automation",
+  "meta": { "instanceId": "local" },
+  "tags": []
+}

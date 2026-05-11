@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+
+# Env files (always ignore, only examples are committed)
+.env
+**/.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.sqlite3
+.venv/
+venv/
+env/
+staticfiles/
+media/
+
+# Node
+node_modules/
+dist/
+*.log
+*.pem
